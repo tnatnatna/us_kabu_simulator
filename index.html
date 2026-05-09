@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>US Stock Simulator｜米国株 円換算シミュレーター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0b0f;
+    --panel: #111318;
+    --border: #1e2029;
+    --accent: #c8f043;
+    --accent2: #43b8f0;
+    --text: #e8eaf0;
+    --muted: #5a5e72;
+    --gain: #c8f043;
+    --loss: #f05c43;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 4rem;
+  }
+
+  .noise {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    opacity: 0.6;
+  }
+
+  .wrap {
+    position: relative; z-index: 1;
+    width: 100%; max-width: 520px;
+    display: flex; flex-direction: column; gap: 1.5rem;
+  }
+
+  header {
+    display: flex; flex-direction: column; gap: 0.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-size: clamp(1.4rem, 5vw, 1.9rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  header h1 span { color: var(--accent); }
+  header p {
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .ticker-bar {
+    display: flex;
+    gap: 2rem;
+    overflow-x: auto;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+  }
+  .ticker-bar::-webkit-scrollbar { display: none; }
+  .ticker-item {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .ticker-item span { color: var(--accent); margin-left: 0.4rem; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+  }
+
+  .card-label {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .card-label::before {
+    content: '';
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .card-label.future::before { background: var(--accent2); }
+
+  .fields { display: flex; flex-direction: column; gap: 0.9rem; }
+
+  .field { display: flex; flex-direction: column; gap: 0.35rem; }
+  .field label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+
+  .input-wrap {
+    display: flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .input-wrap:focus-within { border-color: var(--accent); }
+
+  .adorn {
+    padding: 0 0.7rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    user-select: none;
+    background: #0d0e14;
+    height: 44px;
+    display: flex; align-items: center;
+    border-right: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .adorn.right {
+    border-right: none;
+    border-left: 1px solid var(--border);
+  }
+
+  input[type=number] {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 0 0.8rem;
+    height: 44px;
+    width: 0;
+    min-width: 0;
+  }
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { opacity: 0.3; }
+
+  .result-block {
+    background: #0d0f15;
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .result-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+  }
+  .result-row .rl { font-size: 0.7rem; color: var(--muted); }
+  .result-row .rv {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .big-result {
+    margin-top: 0.4rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+  .big-result .bl {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .big-result .bv {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: clamp(1.4rem, 5vw, 1.75rem);
+    font-weight: 600;
+    color: var(--accent);
+    line-height: 1.1;
+  }
+
+  .diff-block {
+    border-radius: 10px;
+    padding: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    transition: background 0.3s, border-color 0.3s;
+  }
+  .diff-block.gain { background: rgba(200,240,67,0.07); border: 1px solid rgba(200,240,67,0.18); }
+  .diff-block.loss { background: rgba(240,92,67,0.07); border: 1px solid rgba(240,92,67,0.18); }
+
+  .diff-badge {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.6rem;
+    border-radius: 4px;
+    align-self: flex-start;
+  }
+  .gain .diff-badge { background: rgba(200,240,67,0.15); color: var(--gain); }
+  .loss .diff-badge { background: rgba(240,92,67,0.15); color: var(--loss); }
+
+  .diff-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem;
+  }
+  .diff-jpy {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: clamp(1.6rem, 6vw, 2.2rem);
+    font-weight: 600;
+    line-height: 1;
+  }
+  .gain .diff-jpy { color: var(--gain); }
+  .loss .diff-jpy { color: var(--loss); }
+
+  .diff-sub {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .diff-sub .ds { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--muted); }
+  .diff-sub .pct { font-family: 'JetBrains Mono', monospace; font-size: 1.1rem; font-weight: 600; }
+  .gain .diff-sub .pct { color: var(--gain); }
+  .loss .diff-sub .pct { color: var(--loss); }
+
+  .footer {
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-align: center;
+    letter-spacing: 0.06em;
+  }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="wrap">
+
+  <header>
+    <h1>US Stock<br><span>Simulator</span></h1>
+    <p>米国株 円換算・利益シミュレーター</p>
+  </header>
+
+  <div class="ticker-bar" id="tickerBar"></div>
+
+  <!-- Section 1 -->
+  <div class="card">
+    <div class="card-label">現在の購入シミュレーション</div>
+    <div class="fields">
+      <div class="field">
+        <label>現在の株価</label>
+        <div class="input-wrap">
+          <span class="adorn">$</span>
+          <input type="number" id="price" value="150" min="0" step="0.01">
+        </div>
+      </div>
+      <div class="field">
+        <label>ドル円レート</label>
+        <div class="input-wrap">
+          <input type="number" id="rate" value="155" min="0" step="0.1">
+          <span class="adorn right">円/ドル</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>購入株数</label>
+        <div class="input-wrap">
+          <input type="number" id="shares" value="10" min="0" step="1">
+          <span class="adorn right">株</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-block">
+      <div class="result-row">
+        <span class="rl">総額（ドル）</span>
+        <span class="rv" id="totalUsd">—</span>
+      </div>
+      <div class="result-row">
+        <span class="rl">1株あたり（円）</span>
+        <span class="rv" id="perShare">—</span>
+      </div>
+      <div class="big-result">
+        <span class="bl">購入総額（円）</span>
+        <span class="bv" id="totalJpy">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Section 2 -->
+  <div class="card">
+    <div class="card-label future">未来の利益シミュレーション</div>
+    <div class="fields">
+      <div class="field">
+        <label>予想株価（ドル）</label>
+        <div class="input-wrap">
+          <span class="adorn">$</span>
+          <input type="number" id="futurePrice" value="200" min="0" step="0.01">
+        </div>
+      </div>
+    </div>
+
+    <div class="result-block">
+      <div class="result-row">
+        <span class="rl">予想時 総額（ドル）</span>
+        <span class="rv" id="futureUsd">—</span>
+      </div>
+      <div class="result-row">
+        <span class="rl">予想時 総額（円）</span>
+        <span class="rv" id="futureJpy">—</span>
+      </div>
+    </div>
+
+    <div class="diff-block gain" id="diffBlock">
+      <div class="diff-badge" id="diffBadge">▲ GAIN</div>
+      <div class="diff-main">
+        <div class="diff-jpy" id="diffJpy">—</div>
+        <div class="diff-sub">
+          <span class="ds" id="diffUsd">—</span>
+          <span class="pct" id="diffPct">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">数値はシミュレーションです。投資判断はご自身でお願いします。</div>
+</div>
+
+<script>
+  const fmtJpy = n => new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 }).format(n);
+  const fmtUsd = n => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+  const fmt = (n, d = 0) => new Intl.NumberFormat('ja-JP', { maximumFractionDigits: d }).format(n);
+
+  function calc() {
+    const price = parseFloat(document.getElementById('price').value) || 0;
+    const rate = parseFloat(document.getElementById('rate').value) || 0;
+    const shares = parseFloat(document.getElementById('shares').value) || 0;
+    const futurePrice = parseFloat(document.getElementById('futurePrice').value) || 0;
+
+    const totalUsd = price * shares;
+    const totalJpy = totalUsd * rate;
+    const futureUsd = futurePrice * shares;
+    const futureJpy = futureUsd * rate;
+    const diffJpy = futureJpy - totalJpy;
+    const diffUsd = futureUsd - totalUsd;
+    const gainPct = totalUsd > 0 ? ((futurePrice - price) / price) * 100 : 0;
+    const isGain = diffJpy >= 0;
+
+    document.getElementById('totalUsd').textContent = fmtUsd(totalUsd);
+    document.getElementById('perShare').textContent = '¥' + fmt(price * rate, 0);
+    document.getElementById('totalJpy').textContent = fmtJpy(totalJpy);
+    document.getElementById('futureUsd').textContent = fmtUsd(futureUsd);
+    document.getElementById('futureJpy').textContent = fmtJpy(futureJpy);
+
+    const sign = isGain ? '+' : '';
+    document.getElementById('diffJpy').textContent = sign + fmtJpy(diffJpy);
+    document.getElementById('diffUsd').textContent = sign + fmtUsd(diffUsd);
+    document.getElementById('diffPct').textContent = sign + gainPct.toFixed(2) + '%';
+
+    const block = document.getElementById('diffBlock');
+    block.className = 'diff-block ' + (isGain ? 'gain' : 'loss');
+    document.getElementById('diffBadge').textContent = isGain ? '▲ GAIN' : '▼ LOSS';
+
+    // ticker
+    document.getElementById('tickerBar').innerHTML = [
+      ['現在株価', fmtUsd(price)],
+      ['ドル円', '¥' + fmt(rate, 1)],
+      ['株数', fmt(shares) + '株'],
+      ['総額(USD)', fmtUsd(totalUsd)],
+    ].map(([k, v]) => `<div class="ticker-item">${k}<span>${v}</span></div>`).join('');
+  }
+
+  ['price', 'rate', 'shares', 'futurePrice'].forEach(id => {
+    document.getElementById(id).addEventListener('input', calc);
+  });
+
+  calc();
+</script>
+</body>
+</html>
